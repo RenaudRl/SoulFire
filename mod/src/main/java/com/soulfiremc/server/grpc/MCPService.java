@@ -1200,6 +1200,10 @@ public final class MCPService {
   @SuppressWarnings("deprecation")
   private static <T extends MessageOrBuilder> Mono<McpSchema.CallToolResult> grpc(
     Consumer<StreamObserver<T>> grpcCall) {
+    // Captured while authed() still has the caller's context attached. Mono.create is lazy, so by
+    // the time the sink below runs, authed()'s finally-block has already detached it and
+    // Context.current() would no longer carry the user.
+    var callerContext = Context.current();
     return Mono.create(sink -> {
       StreamObserver<T> observer = new StreamObserver<>() {
         @Override
@@ -1227,12 +1231,15 @@ public final class MCPService {
         }
       };
 
+      var previousContext = callerContext.attach();
       try {
         grpcCall.accept(observer);
       } catch (StatusRuntimeException e) {
         sink.success(errorResult(e.getStatus().getCode() + ": " + e.getStatus().getDescription()));
       } catch (Exception e) {
         sink.success(errorResult(e.getMessage()));
+      } finally {
+        callerContext.detach(previousContext);
       }
     });
   }

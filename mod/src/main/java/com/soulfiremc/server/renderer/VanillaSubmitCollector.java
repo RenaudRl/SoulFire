@@ -171,7 +171,12 @@ final class VanillaSubmitCollector implements SubmitNodeCollector, OrderedSubmit
   static SceneData collectHandsWithItems(RenderContext ctx, float partialTick) {
     var minecraft = Minecraft.getInstance();
     var player = ctx.localPlayer() != null ? ctx.localPlayer() : minecraft.player;
+    // The vanilla arm renderer resolves the avatar through Minecraft.getInstance().player, not
+    // through the player passed in. Headless bots never populate that singleton, so rendering the
+    // first-person hand throws "ClientAvatarEntity.getSkin() because entity is null" and takes the
+    // whole frame down. Skip the hand overlay and keep the world render.
     if (player == null
+      || minecraft.player == null
       || ctx.cameraDetached()
       || !minecraft.options.getCameraType().isFirstPerson()
       || player.isSleeping()
