@@ -55,6 +55,8 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.core.Holder;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.network.chat.ClickEvent;
+import net.minecraft.network.protocol.common.ServerboundCustomClickActionPacket;
 import net.minecraft.server.dialog.*;
 import net.minecraft.world.entity.ItemOwner;
 import net.minecraft.world.inventory.*;
@@ -1801,6 +1803,12 @@ public final class BotServiceImpl extends BotServiceGrpc.BotServiceImplBase {
     // Set a basic title from the class name if we can't access the actual title
     builder.setTitle(dialog.getClass().getSimpleName().replace("Dialog", ""));
 
+    for (var custom : DialogClickSupport.customClicks(dialog)) {
+      var click = DialogCustomClick.newBuilder().setId(custom.id().toString());
+      custom.payload().ifPresent(payload -> click.setPayload(payload.toString()));
+      builder.addCustomClicks(click);
+    }
+
     return builder.build();
   }
 
@@ -2315,8 +2323,39 @@ public final class BotServiceImpl extends BotServiceGrpc.BotServiceImplBase {
             .build();
         }
 
-        log.info("Dialog button click requested (button index: {}) - clearing dialog state", request.getButtonIndex());
-        DialogHandler.setCurrentDialog(activeBot, null);
+        var dialog = dialogHolder.value();
+        var buttonIndex = request.getButtonIndex();
+        var isExit = buttonIndex == DialogClickSupport.EXIT_INDEX;
+        Optional<ClickEvent> clickEvent;
+        try {
+          var action = DialogClickSupport.actionAt(dialog, buttonIndex);
+          if (isExit && action.isEmpty() && !dialog.common().canCloseWithEscape()) {
+            return BotClickDialogButtonResponse.newBuilder()
+              .setSuccess(false)
+              .setError("Dialog cannot be dismissed")
+              .build();
+          }
+
+          // No input values are passed: for a dialog with input fields, use SendCustomClick with the full payload.
+          clickEvent = action.flatMap(a -> a.createAction(Map.of()));
+        } catch (IllegalArgumentException e) {
+          return BotClickDialogButtonResponse.newBuilder()
+            .setSuccess(false)
+            .setError(e.getMessage())
+            .build();
+        }
+
+        // Clear before dispatching so a dialog the server (or a show_dialog action) sends in answer is kept.
+        if (isExit || dialog.common().afterAction() == net.minecraft.server.dialog.DialogAction.CLOSE) {
+          DialogHandler.setCurrentDialog(activeBot, null);
+        }
+
+        if (clickEvent.isPresent()) {
+          var event = clickEvent.get();
+          log.info("Dialog button {} click: {}", buttonIndex, event.action());
+          executeAction(activeBot, () -> dispatchDialogClickEvent(activeBot, event));
+        }
+
         return BotClickDialogButtonResponse.newBuilder()
           .setSuccess(true)
           .build();
@@ -2326,6 +2365,71 @@ public final class BotServiceImpl extends BotServiceGrpc.BotServiceImplBase {
       responseObserver.onCompleted();
     } catch (Throwable t) {
       log.error("Error clicking dialog button", t);
+      throw toGrpcError(t);
+    }
+  }
+
+  /// Does what the vanilla client does with the click event of a dialog action.
+  /// Open URL, copy to clipboard and suggest command only touch the client UI: nothing to do for a bot.
+  private static void dispatchDialogClickEvent(BotConnection bot, ClickEvent event) {
+    var connection = bot.minecraft().getConnection();
+    if (connection == null) {
+      throw Status.FAILED_PRECONDITION.withDescription("Bot network connection is not available").asRuntimeException();
+    }
+
+    switch (event) {
+      case ClickEvent.Custom custom ->
+        connection.send(new ServerboundCustomClickActionPacket(custom.id(), custom.payload()));
+      case ClickEvent.RunCommand run ->
+        connection.sendCommand(run.command().startsWith("/") ? run.command().substring(1) : run.command());
+      case ClickEvent.ShowDialog show -> DialogHandler.setCurrentDialog(bot, show.dialog());
+      default -> log.debug("Dialog click event {} has no server effect", event.action());
+    }
+  }
+
+  @Override
+  public void sendCustomClick(BotSendCustomClickRequest request, StreamObserver<BotSendCustomClickResponse> responseObserver) {
+    var instanceId = UUID.fromString(request.getInstanceId());
+    var botId = UUID.fromString(request.getBotId());
+    requireBotControl(soulFireServer, instanceId, botId);
+
+    try {
+      var optionalInstance = soulFireServer.getInstance(instanceId);
+      if (optionalInstance.isEmpty()) {
+        throw Status.NOT_FOUND.withDescription("Instance '%s' not found".formatted(instanceId)).asRuntimeException();
+      }
+
+      var instance = optionalInstance.get();
+      var activeBot = instance.botConnections().get(botId);
+      if (activeBot == null) {
+        throw Status.FAILED_PRECONDITION.withDescription("Bot '%s' is not online".formatted(botId)).asRuntimeException();
+      }
+
+      ClickEvent.Custom click;
+      try {
+        click = new ClickEvent.Custom(
+          DialogClickSupport.parseId(request.getId()),
+          DialogClickSupport.parsePayload(request.hasPayload() ? request.getPayload() : null));
+      } catch (IllegalArgumentException e) {
+        responseObserver.onNext(BotSendCustomClickResponse.newBuilder()
+          .setSuccess(false)
+          .setError(e.getMessage())
+          .build());
+        responseObserver.onCompleted();
+        return;
+      }
+
+      var response = callInBotContext(activeBot, () -> {
+        executeAction(activeBot, () -> dispatchDialogClickEvent(activeBot, click));
+        return BotSendCustomClickResponse.newBuilder()
+          .setSuccess(true)
+          .build();
+      });
+
+      responseObserver.onNext(response);
+      responseObserver.onCompleted();
+    } catch (Throwable t) {
+      log.error("Error sending custom click", t);
       throw toGrpcError(t);
     }
   }

@@ -18,7 +18,7 @@ from connectrpc.protocol import ProtocolType
 from connectrpc.server import ConnectASGIApplication, ConnectWSGIApplication, Endpoint, EndpointSync
 from pyqwest import Client, SyncClient
 
-from .bot_pb2 import BotClickDialogButtonRequest, BotClickDialogButtonResponse, BotCloseContainerRequest, BotCloseContainerResponse, BotCloseDialogRequest, BotCloseDialogResponse, BotContainerButtonClickRequest, BotContainerButtonClickResponse, BotGetDialogRequest, BotGetDialogResponse, BotInfoRequest, BotInfoResponse, BotInventoryClickRequest, BotInventoryClickResponse, BotInventoryStateRequest, BotInventoryStateResponse, BotListRequest, BotListResponse, BotMouseClickRequest, BotMouseClickResponse, BotOpenInventoryRequest, BotOpenInventoryResponse, BotPovFrame, BotRenderPovRequest, BotRenderPovResponse, BotResetMovementRequest, BotResetMovementResponse, BotSetContainerTextRequest, BotSetContainerTextResponse, BotSetHotbarSlotRequest, BotSetHotbarSlotResponse, BotSetMovementStateRequest, BotSetMovementStateResponse, BotSetRotationRequest, BotSetRotationResponse, BotSubmitDialogRequest, BotSubmitDialogResponse, BotUpdateConfigEntryRequest, BotUpdateConfigEntryResponse, BotWatchPovRequest, BotWorldMapRequest, BotWorldMapResponse, RestartBotsRequest, RestartBotsResponse, SetBotsDesiredStateRequest, SetBotsDesiredStateResponse, WatchBotStatusesRequest, WatchBotStatusesResponse
+from .bot_pb2 import BotClickDialogButtonRequest, BotClickDialogButtonResponse, BotCloseContainerRequest, BotCloseContainerResponse, BotCloseDialogRequest, BotCloseDialogResponse, BotContainerButtonClickRequest, BotContainerButtonClickResponse, BotGetDialogRequest, BotGetDialogResponse, BotInfoRequest, BotInfoResponse, BotInventoryClickRequest, BotInventoryClickResponse, BotInventoryStateRequest, BotInventoryStateResponse, BotListRequest, BotListResponse, BotMouseClickRequest, BotMouseClickResponse, BotOpenInventoryRequest, BotOpenInventoryResponse, BotPovFrame, BotRenderPovRequest, BotRenderPovResponse, BotResetMovementRequest, BotResetMovementResponse, BotSendCustomClickRequest, BotSendCustomClickResponse, BotSetContainerTextRequest, BotSetContainerTextResponse, BotSetHotbarSlotRequest, BotSetHotbarSlotResponse, BotSetMovementStateRequest, BotSetMovementStateResponse, BotSetRotationRequest, BotSetRotationResponse, BotSubmitDialogRequest, BotSubmitDialogResponse, BotUpdateConfigEntryRequest, BotUpdateConfigEntryResponse, BotWatchPovRequest, BotWorldMapRequest, BotWorldMapResponse, RestartBotsRequest, RestartBotsResponse, SetBotsDesiredStateRequest, SetBotsDesiredStateResponse, WatchBotStatusesRequest, WatchBotStatusesResponse
 
 if TYPE_CHECKING:
     from collections.abc import AsyncGenerator, AsyncIterator, Iterable, Iterator, Mapping
@@ -102,6 +102,9 @@ class BotService(Protocol):
         raise ConnectError(Code.UNIMPLEMENTED, 'Not implemented')
 
     async def click_dialog_button(self, request: BotClickDialogButtonRequest, ctx: RequestContext[BotClickDialogButtonRequest, BotClickDialogButtonResponse]) -> BotClickDialogButtonResponse:
+        raise ConnectError(Code.UNIMPLEMENTED, 'Not implemented')
+
+    async def send_custom_click(self, request: BotSendCustomClickRequest, ctx: RequestContext[BotSendCustomClickRequest, BotSendCustomClickResponse]) -> BotSendCustomClickResponse:
         raise ConnectError(Code.UNIMPLEMENTED, 'Not implemented')
 
     async def close_dialog(self, request: BotCloseDialogRequest, ctx: RequestContext[BotCloseDialogRequest, BotCloseDialogResponse]) -> BotCloseDialogResponse:
@@ -350,6 +353,16 @@ class BotServiceASGIApplication(ConnectASGIApplication[BotService]):
                         idempotency_level=IdempotencyLevel.UNKNOWN,
                     ),
                     function=svc.click_dialog_button,
+                ),
+                "/soulfire.v1.BotService/SendCustomClick": Endpoint.unary(
+                    method=MethodInfo(
+                        name="SendCustomClick",
+                        service_name="soulfire.v1.BotService",
+                        input=BotSendCustomClickRequest,
+                        output=BotSendCustomClickResponse,
+                        idempotency_level=IdempotencyLevel.UNKNOWN,
+                    ),
+                    function=svc.send_custom_click,
                 ),
                 "/soulfire.v1.BotService/CloseDialog": Endpoint.unary(
                     method=MethodInfo(
@@ -859,6 +872,26 @@ class BotServiceClient(ConnectClient):
             timeout_ms=timeout_ms,
         )
 
+    async def send_custom_click(
+        self,
+        request: BotSendCustomClickRequest,
+        *,
+        headers: Headers | Mapping[str, str] | None = None,
+        timeout_ms: int | None = None,
+    ) -> BotSendCustomClickResponse:
+        return await self.execute_unary(
+            request=request,
+            method=MethodInfo(
+                name="SendCustomClick",
+                service_name="soulfire.v1.BotService",
+                input=BotSendCustomClickRequest,
+                output=BotSendCustomClickResponse,
+                idempotency_level=IdempotencyLevel.UNKNOWN,
+            ),
+            headers=headers,
+            timeout_ms=timeout_ms,
+        )
+
     async def close_dialog(
         self,
         request: BotCloseDialogRequest,
@@ -947,6 +980,9 @@ class BotServiceSync(Protocol):
         raise ConnectError(Code.UNIMPLEMENTED, 'Not implemented')
 
     def click_dialog_button(self, request: BotClickDialogButtonRequest, ctx: RequestContext[BotClickDialogButtonRequest, BotClickDialogButtonResponse]) -> BotClickDialogButtonResponse:
+        raise ConnectError(Code.UNIMPLEMENTED, 'Not implemented')
+
+    def send_custom_click(self, request: BotSendCustomClickRequest, ctx: RequestContext[BotSendCustomClickRequest, BotSendCustomClickResponse]) -> BotSendCustomClickResponse:
         raise ConnectError(Code.UNIMPLEMENTED, 'Not implemented')
 
     def close_dialog(self, request: BotCloseDialogRequest, ctx: RequestContext[BotCloseDialogRequest, BotCloseDialogResponse]) -> BotCloseDialogResponse:
@@ -1193,6 +1229,16 @@ class BotServiceWSGIApplication(ConnectWSGIApplication):
                         idempotency_level=IdempotencyLevel.UNKNOWN,
                     ),
                     function=service.click_dialog_button,
+                ),
+                "/soulfire.v1.BotService/SendCustomClick": EndpointSync.unary(
+                    method=MethodInfo(
+                        name="SendCustomClick",
+                        service_name="soulfire.v1.BotService",
+                        input=BotSendCustomClickRequest,
+                        output=BotSendCustomClickResponse,
+                        idempotency_level=IdempotencyLevel.UNKNOWN,
+                    ),
+                    function=service.send_custom_click,
                 ),
                 "/soulfire.v1.BotService/CloseDialog": EndpointSync.unary(
                     method=MethodInfo(
@@ -1674,6 +1720,25 @@ class BotServiceClientSync(ConnectClientSync):
                 service_name="soulfire.v1.BotService",
                 input=BotClickDialogButtonRequest,
                 output=BotClickDialogButtonResponse,
+                idempotency_level=IdempotencyLevel.UNKNOWN,
+            ),
+            headers=headers,
+            timeout_ms=timeout_ms,
+        )
+    def send_custom_click(
+        self,
+        request: BotSendCustomClickRequest,
+        *,
+        headers: Headers | Mapping[str, str] | None = None,
+        timeout_ms: int | None = None,
+    ) -> BotSendCustomClickResponse:
+        return self.execute_unary(
+            request=request,
+            method=MethodInfo(
+                name="SendCustomClick",
+                service_name="soulfire.v1.BotService",
+                input=BotSendCustomClickRequest,
+                output=BotSendCustomClickResponse,
                 idempotency_level=IdempotencyLevel.UNKNOWN,
             ),
             headers=headers,

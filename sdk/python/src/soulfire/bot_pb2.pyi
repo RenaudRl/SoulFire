@@ -1127,7 +1127,7 @@ class DialogButton(_message.Message):
     def __init__(self, label: _Optional[str] = ..., tooltip: _Optional[str] = ..., width: _Optional[int] = ..., action: _Optional[_Union[DialogAction, _Mapping]] = ...) -> None: ...
 
 class ServerDialog(_message.Message):
-    __slots__ = ("id", "type", "title", "external_title", "body", "inputs", "can_close_with_escape", "pause", "after_action", "action", "yes", "no", "actions", "columns", "exit_action", "button_width")
+    __slots__ = ("id", "type", "title", "external_title", "body", "inputs", "can_close_with_escape", "pause", "after_action", "action", "yes", "no", "actions", "columns", "exit_action", "button_width", "custom_clicks")
     ID_FIELD_NUMBER: _ClassVar[int]
     TYPE_FIELD_NUMBER: _ClassVar[int]
     TITLE_FIELD_NUMBER: _ClassVar[int]
@@ -1144,6 +1144,7 @@ class ServerDialog(_message.Message):
     COLUMNS_FIELD_NUMBER: _ClassVar[int]
     EXIT_ACTION_FIELD_NUMBER: _ClassVar[int]
     BUTTON_WIDTH_FIELD_NUMBER: _ClassVar[int]
+    CUSTOM_CLICKS_FIELD_NUMBER: _ClassVar[int]
     id: str
     type: DialogType
     title: str
@@ -1160,7 +1161,16 @@ class ServerDialog(_message.Message):
     columns: int
     exit_action: DialogButton
     button_width: int
-    def __init__(self, id: _Optional[str] = ..., type: _Optional[_Union[DialogType, str]] = ..., title: _Optional[str] = ..., external_title: _Optional[str] = ..., body: _Optional[_Iterable[_Union[DialogBodyElement, _Mapping]]] = ..., inputs: _Optional[_Iterable[_Union[DialogInput, _Mapping]]] = ..., can_close_with_escape: bool = ..., pause: bool = ..., after_action: _Optional[_Union[DialogAfterAction, str]] = ..., action: _Optional[_Union[DialogButton, _Mapping]] = ..., yes: _Optional[_Union[DialogButton, _Mapping]] = ..., no: _Optional[_Union[DialogButton, _Mapping]] = ..., actions: _Optional[_Iterable[_Union[DialogButton, _Mapping]]] = ..., columns: _Optional[int] = ..., exit_action: _Optional[_Union[DialogButton, _Mapping]] = ..., button_width: _Optional[int] = ...) -> None: ...
+    custom_clicks: _containers.RepeatedCompositeFieldContainer[DialogCustomClick]
+    def __init__(self, id: _Optional[str] = ..., type: _Optional[_Union[DialogType, str]] = ..., title: _Optional[str] = ..., external_title: _Optional[str] = ..., body: _Optional[_Iterable[_Union[DialogBodyElement, _Mapping]]] = ..., inputs: _Optional[_Iterable[_Union[DialogInput, _Mapping]]] = ..., can_close_with_escape: bool = ..., pause: bool = ..., after_action: _Optional[_Union[DialogAfterAction, str]] = ..., action: _Optional[_Union[DialogButton, _Mapping]] = ..., yes: _Optional[_Union[DialogButton, _Mapping]] = ..., no: _Optional[_Union[DialogButton, _Mapping]] = ..., actions: _Optional[_Iterable[_Union[DialogButton, _Mapping]]] = ..., columns: _Optional[int] = ..., exit_action: _Optional[_Union[DialogButton, _Mapping]] = ..., button_width: _Optional[int] = ..., custom_clicks: _Optional[_Iterable[_Union[DialogCustomClick, _Mapping]]] = ...) -> None: ...
+
+class DialogCustomClick(_message.Message):
+    __slots__ = ("id", "payload")
+    ID_FIELD_NUMBER: _ClassVar[int]
+    PAYLOAD_FIELD_NUMBER: _ClassVar[int]
+    id: str
+    payload: str
+    def __init__(self, id: _Optional[str] = ..., payload: _Optional[str] = ...) -> None: ...
 
 class BotGetDialogRequest(_message.Message):
     __slots__ = ("instance_id", "bot_id")
@@ -1212,6 +1222,26 @@ class BotClickDialogButtonRequest(_message.Message):
     def __init__(self, instance_id: _Optional[str] = ..., bot_id: _Optional[str] = ..., button_index: _Optional[int] = ...) -> None: ...
 
 class BotClickDialogButtonResponse(_message.Message):
+    __slots__ = ("success", "error")
+    SUCCESS_FIELD_NUMBER: _ClassVar[int]
+    ERROR_FIELD_NUMBER: _ClassVar[int]
+    success: bool
+    error: str
+    def __init__(self, success: bool = ..., error: _Optional[str] = ...) -> None: ...
+
+class BotSendCustomClickRequest(_message.Message):
+    __slots__ = ("instance_id", "bot_id", "id", "payload")
+    INSTANCE_ID_FIELD_NUMBER: _ClassVar[int]
+    BOT_ID_FIELD_NUMBER: _ClassVar[int]
+    ID_FIELD_NUMBER: _ClassVar[int]
+    PAYLOAD_FIELD_NUMBER: _ClassVar[int]
+    instance_id: str
+    bot_id: str
+    id: str
+    payload: str
+    def __init__(self, instance_id: _Optional[str] = ..., bot_id: _Optional[str] = ..., id: _Optional[str] = ..., payload: _Optional[str] = ...) -> None: ...
+
+class BotSendCustomClickResponse(_message.Message):
     __slots__ = ("success", "error")
     SUCCESS_FIELD_NUMBER: _ClassVar[int]
     ERROR_FIELD_NUMBER: _ClassVar[int]
