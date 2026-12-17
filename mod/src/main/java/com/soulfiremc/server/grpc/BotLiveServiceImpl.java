@@ -3087,7 +3087,26 @@ public final class BotLiveServiceImpl extends BotLiveServiceGrpc.BotLiveServiceI
               .asRuntimeException();
           }
           var stack = ItemStack.EMPTY;
-          if (request.hasItem()) {
+          if (request.hasItem() && request.getItem().hasSnbt()) {
+            var level = bot.minecraft().level;
+            if (level == null) {
+              throw Status.FAILED_PRECONDITION
+                .withDescription("Bot level is not available")
+                .asRuntimeException();
+            }
+            try {
+              stack = CreativeStackSupport.parse(
+                request.getItem().getSnbt(), level.registryAccess(), request.getItem().getCount());
+            } catch (IllegalArgumentException e) {
+              throw Status.INVALID_ARGUMENT.withDescription(e.getMessage()).asRuntimeException();
+            }
+            if (!request.getItem().getAllowOversized() && stack.getCount() > stack.getMaxStackSize()) {
+              throw Status.INVALID_ARGUMENT
+                .withDescription("Creative item count %d exceeds the maximum stack size %d (set allow_oversized)"
+                  .formatted(stack.getCount(), stack.getMaxStackSize()))
+                .asRuntimeException();
+            }
+          } else if (request.hasItem()) {
             var identifier = Identifier.tryParse(request.getItem().getItemId());
             if (identifier == null || !BuiltInRegistries.ITEM.containsKey(identifier)) {
               throw Status.INVALID_ARGUMENT
@@ -3096,7 +3115,8 @@ public final class BotLiveServiceImpl extends BotLiveServiceGrpc.BotLiveServiceI
             }
             var item = BuiltInRegistries.ITEM.getValue(identifier);
             if (request.getItem().getCount() < 1
-              || request.getItem().getCount() > item.getDefaultMaxStackSize()) {
+              || (!request.getItem().getAllowOversized()
+                && request.getItem().getCount() > item.getDefaultMaxStackSize())) {
               throw Status.INVALID_ARGUMENT
                 .withDescription(
                   "Creative item count must be between one and %d"

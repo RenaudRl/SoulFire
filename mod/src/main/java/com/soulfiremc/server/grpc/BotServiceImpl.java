@@ -1800,11 +1800,58 @@ public final class BotServiceImpl extends BotServiceGrpc.BotServiceImplBase {
       builder.setType(DialogType.DIALOG_TYPE_DIALOG_LIST);
     }
 
-    // Set a basic title from the class name if we can't access the actual title
-    builder.setTitle(dialog.getClass().getSimpleName().replace("Dialog", ""));
+    var common = dialog.common();
+    builder.setTitle(common.title().getString());
+    builder.setCanCloseWithEscape(common.canCloseWithEscape());
 
-    for (var custom : DialogClickSupport.customClicks(dialog)) {
-      var click = DialogCustomClick.newBuilder().setId(custom.id().toString());
+    // Plain text of the body and the input fields, so a bot can read the screen and fill the form
+    // (input keys go into ClickDialogButton.input_values).
+    for (var body : common.body()) {
+      if (body instanceof net.minecraft.server.dialog.body.PlainMessage(var contents, var width)) {
+        builder.addBody(DialogBodyElement.newBuilder().setPlainMessage(
+          DialogPlainMessage.newBuilder().setContents(contents.getString()).setWidth(width)));
+      }
+    }
+
+    for (var input : common.inputs()) {
+      var proto = DialogInput.newBuilder();
+      switch (input.control()) {
+        case net.minecraft.server.dialog.input.TextInput text -> proto.setText(DialogTextInput.newBuilder()
+          .setKey(input.key()).setLabel(text.label().getString()).setWidth(text.width())
+          .setLabelVisible(text.labelVisible()).setInitial(text.initial()).setMaxLength(text.maxLength())
+          .setMultiline(text.multiline().isPresent()));
+        case net.minecraft.server.dialog.input.BooleanInput bool -> proto.setBoolean(DialogBooleanInput.newBuilder()
+          .setKey(input.key()).setLabel(bool.label().getString()).setInitial(bool.initial())
+          .setOnTrue(bool.onTrue()).setOnFalse(bool.onFalse()));
+        case net.minecraft.server.dialog.input.SingleOptionInput option -> {
+          var single = DialogSingleOptionInput.newBuilder()
+            .setKey(input.key()).setLabel(option.label().getString()).setLabelVisible(option.labelVisible())
+            .setWidth(option.width());
+          for (var entry : option.entries()) {
+            single.addOptions(DialogOption.newBuilder().setId(entry.id()).setDisplay(entry.displayOrDefault().getString()));
+          }
+          option.initial().or(() -> option.entries().stream().findFirst())
+            .ifPresent(entry -> single.setInitialOptionId(entry.id()));
+          proto.setSingleOption(single);
+        }
+        case net.minecraft.server.dialog.input.NumberRangeInput range -> {
+          var info = range.rangeInfo();
+          proto.setNumberRange(DialogNumberRangeInput.newBuilder()
+            .setKey(input.key()).setLabel(range.label().getString()).setLabelFormat(range.labelFormat())
+            .setWidth(range.width()).setStart(info.start()).setEnd(info.end())
+            .setStep(info.step().orElse(0.0F))
+            .setInitial(info.initial().orElse((info.start() + info.end()) / 2.0F)));
+        }
+        default -> {
+          continue;
+        }
+      }
+      builder.addInputs(proto);
+    }
+
+    for (var zone : DialogClickSupport.customClickZones(dialog)) {
+      var custom = zone.click();
+      var click = DialogCustomClick.newBuilder().setId(custom.id().toString()).setText(zone.text());
       custom.payload().ifPresent(payload -> click.setPayload(payload.toString()));
       builder.addCustomClicks(click);
     }
@@ -2336,8 +2383,9 @@ public final class BotServiceImpl extends BotServiceGrpc.BotServiceImplBase {
               .build();
           }
 
-          // No input values are passed: for a dialog with input fields, use SendCustomClick with the full payload.
-          clickEvent = action.flatMap(a -> a.createAction(Map.of()));
+          // Like the vanilla client: every input of the dialog contributes its value, initial unless overridden.
+          var values = DialogClickSupport.inputValues(dialog, request.getInputValuesMap());
+          clickEvent = action.flatMap(a -> a.createAction(values));
         } catch (IllegalArgumentException e) {
           return BotClickDialogButtonResponse.newBuilder()
             .setSuccess(false)

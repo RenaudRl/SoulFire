@@ -1550,6 +1550,10 @@ message DialogCustomClick {
   // Payload as SNBT (for example `{a:3,q:1,s:"ab12"}`).
   // Absent if the click event carries no payload.
   optional string payload = 2;
+
+  // Plain text drawn by the component that carries the click (its own contents, without its
+  // siblings): the label a player reads on the zone. May hold private-use font glyphs.
+  string text = 3;
 }
 
 // Request to get the currently displayed dialog (if any).
@@ -1608,6 +1612,11 @@ message BotClickDialogButtonRequest {
   // Special value: -1 to exit the dialog (Escape, or the footer exit button of a
   // MULTI_ACTION dialog): runs the dialog's cancel action, if any
   int32 button_index = 3 [(google.api.field_behavior) = REQUIRED];
+
+  // Values typed into the dialog inputs, by input key. An input left out keeps its initial
+  // value, as in the vanilla client. Text inputs take the text, boolean inputs "true" or
+  // "false", single option inputs the option id, number range inputs a decimal number.
+  map<string, string> input_values = 4;
 }
 
 // Response for dialog button click.
@@ -2048,6 +2057,8 @@ service BotService {
   rpc ClickDialogButton (BotClickDialogButtonRequest) returns (BotClickDialogButtonResponse) {
     option (google.api.http) = {
       post: "/v1/instances/{instance_id}/bots/{bot_id}/dialog/buttons/{button_index}:click"
+      // input_values is a map: it can only travel in the JSON body.
+      body: "*"
     };
     option (soulfire.v1.api_method) = {
       display_name: "Click dialog button"

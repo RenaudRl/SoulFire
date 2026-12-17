@@ -881,8 +881,16 @@ message StartElytraFlightResponse {
 }
 
 message CreativeItemStack {
-  string item_id = 1 [(google.api.field_behavior) = REQUIRED];
-  int32 count = 2 [(google.api.field_behavior) = REQUIRED];
+  // Ignored when `snbt` is set.
+  string item_id = 1;
+  // Stack size. With `snbt`, a value above zero overrides the SNBT count.
+  int32 count = 2;
+  // Full item stack as SNBT, the way /give or a saved creative toolbar holds it, for example
+  // {id:"minecraft:shulker_box",count:1,components:{"minecraft:container":[...]}}.
+  // Components are resolved against the registries of the connected server.
+  optional string snbt = 3;
+  // Send a count above the item's maximum stack size unchecked, as a modified client would.
+  bool allow_oversized = 4;
 }
 
 message SetCreativeSlotRequest {
