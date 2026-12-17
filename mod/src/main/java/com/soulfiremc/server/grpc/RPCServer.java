@@ -18,6 +18,7 @@
 package com.soulfiremc.server.grpc;
 
 import com.linecorp.armeria.common.*;
+import com.linecorp.armeria.common.grpc.GrpcJsonMarshaller;
 import com.linecorp.armeria.common.grpc.GrpcMeterIdPrefixFunction;
 import com.linecorp.armeria.common.grpc.GrpcSerializationFormats;
 import com.linecorp.armeria.common.grpc.protocol.GrpcHeaderNames;
@@ -30,6 +31,7 @@ import com.linecorp.armeria.server.Server;
 import com.linecorp.armeria.server.cors.CorsService;
 import com.linecorp.armeria.server.docs.DocService;
 import com.linecorp.armeria.server.grpc.GrpcService;
+import com.linecorp.armeria.server.grpc.GrpcServiceBuilder;
 import com.linecorp.armeria.server.healthcheck.HealthCheckService;
 import com.linecorp.armeria.server.logging.LoggingService;
 import com.linecorp.armeria.server.metric.MetricCollectingService;
@@ -38,6 +40,7 @@ import com.linecorp.armeria.server.tomcat.TomcatService;
 import com.soulfiremc.server.SoulFireServer;
 import com.soulfiremc.server.api.SoulFireAPI;
 import io.grpc.ServerInterceptors;
+import io.grpc.ServiceDescriptor;
 import io.grpc.Status;
 import io.grpc.StatusRuntimeException;
 import io.grpc.protobuf.services.ProtoReflectionServiceV1;
@@ -141,16 +144,12 @@ public final class RPCServer {
         new PluginRpcPermissionInterceptor(soulFireServer, registration)
       )));
     var grpcService =
-      grpcServiceBuilder
+      buildJsonService(grpcServiceBuilder
         // Allow collecting info about callable methods.
         .addService(ProtoReflectionServiceV1.newInstance())
         .maxRequestMessageLength(Integer.MAX_VALUE)
         .maxResponseMessageLength(Integer.MAX_VALUE)
-        .supportedSerializationFormats(GrpcSerializationFormats.values())
-        .enableUnframedRequests(true)
-        .enableHttpJsonTranscoding(true)
-        .enableHealthCheckService(true)
-        .build();
+        .enableHealthCheckService(true));
 
     var serverBuilder = Server.builder();
     var serverProtocols = new ArrayList<SessionProtocol>();
@@ -258,5 +257,43 @@ public final class RPCServer {
     if (prometheusServer != null) {
       prometheusServer.stop().join();
     }
+  }
+
+  /// Armeria's JSON marshaller only knows the message types its service methods reach. Task inputs and
+  /// results travel as google.protobuf.Any (StartBotTask, GetBotTask), so over REST "@type" GoToTask and
+  /// the other task messages would be "Cannot find type for url": register every message of task.proto.
+  static GrpcServiceBuilder configureJson(GrpcServiceBuilder builder) {
+    return builder
+      .supportedSerializationFormats(GrpcSerializationFormats.values())
+      .enableUnframedRequests(true)
+      .enableHttpJsonTranscoding(true)
+      .jsonMarshallerFactory(RPCServer::jsonMarshaller);
+  }
+
+  /// Builds the gRPC service, then registers the task types a second time, on purpose.
+  ///
+  /// GrpcServiceBuilder.build() hands our jsonMarshallerFactory to the gRPC service only. The HTTP/JSON
+  /// transcoder (the /v1/... REST routes) builds its own marshaller with the default factory, after ours.
+  /// The generated per-message marshallers of protobuf-jackson are cached in a static MARSHALLER_CACHE and
+  /// each build re-points their static nested fields, including the google.protobuf.Any marshaller and its
+  /// type registry, at the registry of the last build. Without this second pass the default build wins and
+  /// every Any of a task input answers "Cannot find type for url", over REST and over the gRPC-JSON route.
+  static GrpcService buildJsonService(GrpcServiceBuilder builder) {
+    var service = configureJson(builder).build();
+    for (var definition : service.services()) {
+      jsonMarshaller(definition.getServiceDescriptor());
+    }
+
+    return service;
+  }
+
+  static GrpcJsonMarshaller jsonMarshaller(ServiceDescriptor descriptor) {
+    return GrpcJsonMarshaller.builder()
+      .jsonMarshallerCustomizer(builder -> {
+        for (var type : TaskAnyTypes.messageClasses()) {
+          builder.register(type);
+        }
+      })
+      .build(descriptor);
   }
 }
