@@ -1954,7 +1954,15 @@ public final class BotServiceImpl extends BotServiceGrpc.BotServiceImplBase {
         var containerId = player.containerMenu.containerId;
         executeAction(
           activeBot,
-          () -> gameMode.handleContainerInput(containerId, slotId, mouseButton, clickType, player));
+          () -> {
+            // A click goes through the open screen as the vanilla client's mouse and keys do: the creative inventory handles
+            // its clicks on the client and sends set_creative_mode_slot packets, it never sends a container click packet.
+            if (minecraft.gui.screen() instanceof AbstractContainerScreen<?> screen) {
+              ScreenClickSupport.slotClicked(screen, slotId, mouseButton, clickType);
+            } else {
+              gameMode.handleContainerInput(containerId, slotId, mouseButton, clickType, player);
+            }
+          });
 
         return BotInventoryClickResponse.newBuilder()
           .setSuccess(true)
@@ -2038,6 +2046,8 @@ public final class BotServiceImpl extends BotServiceGrpc.BotServiceImplBase {
           } else {
             minecraft.tutorial.onOpenInventory();
             minecraft.gui.setScreen(new InventoryScreen(player));
+            // A creative player gets the creative inventory: its inventory tab is where items are moved by hand.
+            ScreenClickSupport.selectCreativeInventoryTab(minecraft.gui.screen());
           }
         });
         return BotOpenInventoryResponse.newBuilder()
