@@ -60,3 +60,27 @@ sdk/python/.pytest_cache/
 sdk/python/.ruff_cache/
 sdk/python/dist/
 **/__pycache__/
+
+# Secrets and local runtime state (never commit)
+/.sf-token
+/sf-token-stdin.txt
+/sf-stdin.txt
+/claude-stdin.txt
+/codex-*-stdin.txt
+/codex-token-*.stdin.txt
+/secret-key.bin
+/accounts-*.txt
+/soulfire-err.txt
+/soulfire-out.txt
+/soulfire.sqlite*
+/object-storage/
+/natives/
+/mc-downloads/
+/minecraft/
+/assets/
+/libraries/
+/logs/
+/config/spark/
+
+# IDE build output
+bin/
